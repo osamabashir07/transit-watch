@@ -1,0 +1,51 @@
+# Hermes Agent settings. Every key is explained in cli-config.yaml.example in the Hermes repository.
+_config_version: 67
+
+model:
+  provider: custom
+  default: transit  # made from hermes/Modelfile
+  # Any other OpenAI-compatible address works too. If it is not in docker-compose.yml,
+  # the agent also needs the network "default" there, because "inside" has no internet.
+  base_url: http://ollama:11434/v1
+  context_length: 65536
+
+# Our MCP server. Hermes shows its tools to the model as mcp__transit__<tool>
+# and adds two more for reading the schema resource.
+mcp_servers:
+  transit:
+    url: http://server:8000/mcp
+    timeout: 60
+    tools:
+      resources: true
+      prompts: false
+
+# Nothing but our tools: no terminal, no files, no web. A tricked agent has nothing to do damage with.
+platform_toolsets:
+  cli: [mcp-transit]
+
+# Do not download plugins. Otherwise Hermes gets its default ones from the internet at every start.
+security:
+  allow_lazy_installs: false
+
+# Show the tools directly. By default Hermes hides them behind a search tool, which small models get wrong.
+tools:
+  tool_search:
+    enabled: "off"
+
+# The built-in memory is off, so everything the agent recalls comes from our own memory.
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
+skills:
+  creation_nudge_interval: 0
+
+agent:
+  max_turns: 25
+  reasoning_effort: none  # straight to the next step; long thinking made this small model slower and not better
+  # Hermes is also a programming assistant and explains that to the model on two pages. Leave them out.
+  coding_context: "off"
+  task_completion_guidance: false
+  parallel_tool_call_guidance: false
+  environment_probe: false
+platform_hints:
+  cli: {replace: "Your answer is shown as Markdown."}

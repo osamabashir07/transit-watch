@@ -1,0 +1,104 @@
+# docker compose run --rm agent "What happened on the trains this week?"
+#
+# That one command starts everything below in the right order. No port is opened on your computer,
+# and the agent has no way to the internet: it can only reach our server and the language model.
+
+name: transit-watch
+
+services:
+  # Downloads and cleans the data, then stops. A second run only downloads what changed.
+  data:
+    build: .
+    image: transit-watch
+    command: python -m transit_watch.data
+    volumes: [data:/data]
+
+  # The MCP server with our tools. It is the only service that can write to the memory.
+  server:
+    image: transit-watch
+    depends_on:
+      data: {condition: service_completed_successfully}
+    environment:
+      AS_OF_DATE: ${AS_OF_DATE:-}  # replay an earlier day, for example 2026-12-18
+      MEMORY_DIR: ${MEMORY_DIR:-/memory}
+      ANSWER_WITH_DATA: "no"  # only text, see transit_watch/config.py
+    volumes: [data:/data, memory:/memory]
+    networks: [inside]
+    healthcheck:
+      test: python -c "from urllib.request import urlopen; urlopen('http://localhost:8000/health')"
+      start_period: 60s
+      start_interval: 2s
+      interval: 60s
+
+  # Runs the language model on this computer. No account and no key.
+  ollama:
+    image: ollama/ollama:0.40.26
+    environment:
+      OLLAMA_CONTEXT_LENGTH: 65536
+      OLLAMA_FLASH_ATTENTION: 1
+      # Together these two save 1.4 GB, so the model with its 64K context fits on a 4 GB graphics card.
+      OLLAMA_KV_CACHE_TYPE: q4_0
+      LLAMA_ARG_MMPROJ_OFFLOAD: 0  # the part that reads pictures is not needed here, so it stays off the card
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_KEEP_ALIVE: 30m
+      # The first start with a graphics card compiles its programs, which takes minutes. Keep the result.
+      CUDA_CACHE_PATH: /root/.ollama/cuda-cache
+    volumes: [ollama:/root/.ollama]
+    networks: [inside, default]
+    healthcheck:
+      test: ollama list
+      start_period: 60s
+      start_interval: 2s
+      interval: 60s
+
+  # Downloads the model once (3.3 GB) and adds our settings, then stops.
+  model:
+    image: ollama/ollama:0.40.26
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ollama create transit -f /Modelfile
+    volumes: [./hermes/Modelfile:/Modelfile:ro]
+    depends_on:
+      ollama: {condition: service_healthy}
+
+  # Hermes Agent. Its own home folder is thrown away after each run on purpose:
+  # whatever it knows from earlier has to come from our memory.
+  agent:
+    image: transit-watch-agent
+    build:
+      # Hermes keeps its compiled Python code in its home folder, and that is new in every run here.
+      # So we compile it once into the image. Otherwise every run takes about a minute longer.
+      dockerfile_inline: |
+        FROM nousresearch/hermes-agent:v1.1.2
+        ENV PYTHONPYCACHEPREFIX=/opt/compiled
+        RUN python -W ignore -m compileall -q -j 0 -x "uv-cache|/tests?/|node" /opt/hermes
+    profiles: [agent]
+    # Only the chat. The image's own start script would also run a chat gateway and a dashboard.
+    entrypoint: [/opt/hermes/.venv/bin/hermes, chat, --quiet, --query]
+    user: hermes
+    init: true
+    environment:
+      HERMES_HOME: /opt/data
+    volumes:
+      - ./hermes/config.yaml:/opt/data/config.yaml:ro
+      - ./hermes/SOUL.md:/opt/data/SOUL.md:ro
+    networks: [inside]
+    depends_on:
+      server: {condition: service_healthy}
+      model: {condition: service_completed_successfully}
+
+  tests:
+    build: .
+    image: transit-watch
+    profiles: [tests]
+    command: python -m pytest
+
+networks:
+  default:
+  inside:
+    internal: true  # no internet
+
+volumes:
+  data:
+  memory:
+  ollama:

@@ -1,0 +1,7 @@
+*
+!requirements.txt
+!pyproject.toml
+!transit_watch
+!tests
+!eval
+**/__pycache__

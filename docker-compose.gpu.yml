@@ -1,0 +1,13 @@
+# Adds an NVIDIA graphics card to the language model. demo.py uses this file by itself when Docker can use a card.
+#
+# docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

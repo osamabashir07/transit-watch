@@ -1,0 +1,16 @@
+# The language model, with our settings on top. `docker compose` turns this into a model called "transit".
+FROM qwen3.5:4b
+
+# Hermes needs a context of at least 64,000 tokens.
+PARAMETER num_ctx 65536
+
+# Put the whole model on the graphics card. Without a card this line does nothing.
+# With a smaller card than 4 GB, use a lower number here (the model has 33 layers).
+PARAMETER num_gpu 99
+
+# Read the text in smaller pieces. That needs 0.4 GB less on the card.
+PARAMETER num_batch 256
+
+# Steady instead of creative: the same data should give the same report.
+PARAMETER temperature 0
+PARAMETER presence_penalty 0

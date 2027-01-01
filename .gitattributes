@@ -1,0 +1,2 @@
+# Linux line endings everywhere, because these files are also read inside the containers.
+* text=auto eol=lf
