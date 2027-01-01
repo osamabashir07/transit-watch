@@ -48,18 +48,19 @@ takes 3 to 4 minutes.
 ## How it works
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 240, "rankSpacing": 30}}}%%
 flowchart TB
-    operator([Operator]) -- "question" --> agent
+    operator([Operator]) --> agent
     portal["data.gov.my<br>two datasets"] --> job
-    subgraph docker compose
-        model["Ollama<br>qwen3.5:4b, 64K context"]
+    subgraph Docker
         agent["Hermes Agent<br>new for every session"]
-        job["Data job<br>download, clean, score"]
+        model["Ollama<br>qwen3.5:4b, 64K context"]
         server["Our MCP server<br>6 tools, 1 resource"]
         memory[("memory.db<br>incidents, facts, history,<br>full text and vectors")]
         trips[("transit.duckdb<br>trips and usual numbers")]
-        model <--> agent
+        job["Data job<br>download, clean, score"]
         agent -- "MCP over HTTP" --> server
+        agent <--> model
         server -- "reads and writes" --> memory
         server -- "reads" --> trips
         job --> trips
